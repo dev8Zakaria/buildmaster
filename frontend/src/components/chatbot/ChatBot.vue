@@ -66,30 +66,50 @@ const sendMessage = async () => {
 </script>
 
 <template>
-    <div v-if="isVisible" class="fixed bottom-6 right-6 z-[9999] font-sans flex flex-col items-end gap-4">
+    <div v-if="isVisible" class="fixed top-24 right-6 z-[9000] font-sans flex flex-col items-end gap-2 group/chat">
         
+        <!-- Hover Label -->
+        <div class="absolute right-[4.5rem] top-4 bg-white px-3 py-1.5 rounded-lg shadow-md border border-gray-100 text-xs font-bold text-gray-600 opacity-0 group-hover/chat:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+            AI TECHNICIAN
+            <div class="absolute right-[-4px] top-1/2 -translate-y-1/2 w-2 h-2 bg-white rotate-45 border-t border-r border-gray-100"></div>
+        </div>
+
+        <!-- Toggle Button -->
+        <button 
+            @click="toggleChat"
+            class="group relative flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 border border-amber-400 shadow-xl hover:scale-110 active:scale-95 transition-all duration-300 z-50 overflow-hidden"
+        >   
+            <div class="absolute inset-0 bg-white/0 group-hover:bg-white/20 transition-colors"></div>
+            
+            <!-- Glow Effect behind icon -->
+            <div class="absolute w-full h-full bg-white/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
+
+            <Icon v-if="!isOpen" icon="mdi:robot-happy" class="text-3xl text-white relative z-10 group-hover:rotate-12 transition-transform" />
+            <Icon v-else icon="mdi:chevron-down" class="text-3xl text-white relative z-10" />
+            
+            <!-- Notification Dot -->
+            <span v-if="!isOpen" class="absolute top-3 right-3 w-3 h-3 bg-red-500 rounded-full border-2 border-amber-500 z-20 animate-pulse"></span>
+        </button>
+
         <!-- Chat Window -->
-        <transition name="slide-up">
-            <div v-if="isOpen" class="mb-4 bg-white/95 backdrop-blur-xl w-[380px] h-[600px] rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden ring-1 ring-gray-100">
+        <transition name="slide-fade">
+            <div v-if="isOpen" class="mr-2 mt-2 bg-white/95 backdrop-blur-xl w-[320px] h-[500px] rounded-2xl shadow-2xl flex flex-col border border-gray-200 overflow-hidden ring-1 ring-gray-100 origin-top-right">
                 
                 <!-- Header -->
-                <div class="p-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center relative overflow-hidden">
+                <div class="p-3 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center relative overflow-hidden">
                     <div class="absolute inset-0 bg-gradient-to-r from-amber-500/5 to-transparent"></div>
                     <div class="relative flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
-                            <Icon icon="mdi:robot" class="text-white text-xl" />
+                        <div class="w-8 h-8 rounded-lg bg-amber-500 flex items-center justify-center shadow-md shadow-amber-500/20">
+                            <Icon icon="mdi:robot-happy" class="text-white text-lg" />
                         </div>
                         <div class="flex flex-col">
-                            <span class="font-black text-gray-900 text-sm tracking-wide" style="font-family: 'Outfit', sans-serif;">PC_MASTER_AI</span>
-                            <span class="text-[10px] text-emerald-600 font-mono flex items-center gap-1.5 uppercase tracking-wider">
-                                <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
+                            <span class="font-black text-gray-900 text-xs tracking-wide uppercase" style="font-family: 'Outfit', sans-serif;">BuildMaster AI</span>
+                            <span class="text-[9px] text-emerald-600 font-mono flex items-center gap-1.5 uppercase tracking-wider">
+                                <span class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></span>
                                 Online
                             </span>
                         </div>
                     </div>
-                    <button @click="toggleChat" class="relative z-10 text-gray-400 hover:text-gray-900 transition-colors bg-white hover:bg-gray-100 p-2 rounded-lg border border-gray-100">
-                        <Icon icon="mdi:close" />
-                    </button>
                 </div>
 
                 <!-- Messages Area -->
@@ -100,12 +120,12 @@ const sendMessage = async () => {
                         class="flex flex-col max-w-[85%]"
                         :class="msg.role === 'user' ? 'ml-auto items-end' : 'mr-auto items-start'"
                     >   
-                        <span class="text-[10px] uppercase font-mono text-gray-400 mb-1 ml-1" v-if="msg.role === 'assistant'">AI_RESPONSE</span>
+                        <span class="text-[9px] uppercase font-mono text-gray-400 mb-1 ml-1" v-if="msg.role === 'assistant'">AI_RESPONSE</span>
                         <div 
                             :class="[
-                                'p-4 rounded-2xl text-sm leading-relaxed shadow-sm',
+                                'p-3 rounded-2xl text-xs leading-relaxed shadow-sm',
                                 msg.role === 'user' 
-                                    ? 'bg-zinc-900 text-white rounded-br-none font-bold' 
+                                    ? 'bg-amber-500 text-white rounded-br-none font-bold' 
                                     : 'bg-gray-100 border border-gray-200 text-gray-800 rounded-bl-none'
                             ]"
                         >
@@ -113,31 +133,30 @@ const sendMessage = async () => {
                         </div>
                     </div>
 
-                    <!-- Loading Indicator -->
+                    <!-- Loading -->
                     <div v-if="isLoading" class="flex flex-col items-start mr-auto max-w-[85%]">
-                        <span class="text-[10px] uppercase font-mono text-gray-400 mb-1 ml-1">PROCESSING</span>
-                        <div class="bg-gray-100 border border-gray-200 p-4 rounded-2xl rounded-bl-none flex items-center gap-1.5">
-                            <div class="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce"></div>
-                            <div class="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce delay-75"></div>
-                            <div class="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce delay-150"></div>
+                        <div class="bg-gray-100 border border-gray-200 p-3 rounded-2xl rounded-bl-none flex items-center gap-1">
+                            <div class="w-1 h-1 bg-gray-400 rounded-full animate-bounce"></div>
+                            <div class="w-1 h-1 bg-gray-400 rounded-full animate-bounce delay-75"></div>
+                            <div class="w-1 h-1 bg-gray-400 rounded-full animate-bounce delay-150"></div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Input Area -->
-                <div class="p-4 bg-gray-50/50 border-t border-gray-100 backdrop-blur-sm">
+                <div class="p-3 bg-gray-50/50 border-t border-gray-100 backdrop-blur-sm">
                     <form @submit.prevent="sendMessage" class="relative group">
                         <input 
                             v-model="userInput"
-                            placeholder="Input command or query..."
-                            class="w-full bg-white text-gray-900 rounded-xl pl-4 pr-12 py-3.5 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500/50 focus:border-amber-500/50 transition-all border border-gray-200 font-mono placeholder-gray-400 shadow-sm"
+                            placeholder="Type your query..."
+                            class="w-full bg-white text-gray-900 rounded-xl pl-3 pr-10 py-3 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500/50 transition-all border border-gray-200 font-mono placeholder-gray-400 shadow-sm"
                         />
                         <button 
                             type="submit" 
                             :disabled="isLoading || !userInput.trim()"
-                            class="absolute right-2 top-1/2 -translate-y-1/2 bg-amber-500 hover:bg-amber-400 text-white p-2 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all hover:scale-105 active:scale-95 shadow-lg shadow-amber-500/20"
+                            class="absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-amber-500 p-1.5 rounded-lg disabled:opacity-50 transition-all hover:scale-110"
                         >
-                            <Icon icon="mdi:send-variant" class="text-lg" />
+                            <Icon icon="mdi:send" class="text-lg" />
                         </button>
                     </form>
                 </div>
@@ -145,36 +164,18 @@ const sendMessage = async () => {
             </div>
         </transition>
 
-        <!-- Toggle Button -->
-        <button 
-            @click="toggleChat"
-            class="group relative flex items-center justify-center w-14 h-14 rounded-full bg-gradient-to-br from-zinc-900 to-black border border-zinc-800 shadow-xl hover:scale-110 active:scale-95 transition-all duration-300 z-50 overflow-hidden"
-        >   
-            <div class="absolute inset-0 bg-amber-500/0 group-hover:bg-amber-500/10 transition-colors"></div>
-            
-            <!-- Glow Effect behind icon -->
-            <div class="absolute w-full h-full bg-amber-500/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity"></div>
-
-            <Icon v-if="!isOpen" icon="mdi:message-text-outline" class="text-2xl text-white relative z-10 group-hover:text-amber-500 transition-colors" />
-            <Icon v-else icon="mdi:chevron-down" class="text-3xl text-white relative z-10" />
-            
-            <!-- Notification Dot (Simulated) -->
-            <span v-if="!isOpen" class="absolute top-3 right-3 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-zinc-900 z-20"></span>
-        </button>
-
     </div>
 </template>
 
 <style scoped>
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: all 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+.slide-fade-enter-active,
+.slide-fade-leave-active {
+  transition: all 0.3s ease-out;
 }
 
-.slide-up-enter-from,
-.slide-up-leave-to {
+.slide-fade-enter-from,
+.slide-fade-leave-to {
   opacity: 0;
-  transform: translateY(40px) scale(0.95);
-  filter: blur(10px);
+  transform: translateY(-20px) scale(0.95);
 }
 </style>

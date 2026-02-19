@@ -143,19 +143,26 @@ const handleLogout = () => {
         </div>
     </header>
 
-    <main class="max-w-[1600px] mx-auto px-8 md:px-16 lg:px-20 xl:px-24 py-12 space-y-16 relative z-10">
+    <main class="max-w-[1600px] mx-auto px-8 md:px-16 lg:px-20 xl:px-24 py-6 space-y-8 relative z-10">
         
-        <!-- Hero Section - Compact -->
-        <section class="text-center space-y-3 py-4">
-            <div class="inline-flex items-center gap-2 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-[10px] font-bold uppercase tracking-widest text-amber-700">
+        <!-- Hero Section -->
+        <section class="text-center space-y-2 py-4 md:py-8 relative group">
+            <!-- Subtle Hover Glow -->
+            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3/4 h-3/4 bg-amber-500/5 blur-3xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none"></div>
+
+            <div class="inline-flex items-center gap-2 px-3 py-1 bg-amber-50 border border-amber-200 rounded-full text-[10px] font-bold uppercase tracking-widest text-amber-700 mb-2 hover:bg-amber-100 transition-colors cursor-default animate-fade-in-up">
                 <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
                 Next Gen Hardware Available
             </div>
             
-            <h1 class="text-4xl md:text-5xl font-black tracking-tighter text-gray-900 leading-tight">
+            <h1 class="text-4xl md:text-6xl font-black tracking-tighter text-gray-900 leading-tight animate-fade-in-up delay-100">
                 UPGRADE YOUR <br />
-                <span class="text-amber-500">BATTLESTATION</span>
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-500 to-orange-600 animate-gradient bg-[length:200%_auto]">BATTLESTATION</span>
             </h1>
+
+            <p class="text-gray-500 font-medium max-w-lg mx-auto pt-2 text-sm md:text-base leading-relaxed animate-fade-in-up delay-200">
+                Not just a store — we guide you to <span class="text-amber-600 font-bold">build correctly</span> with compatible parts and expert optimization tools.
+            </p>
         </section>
 
         <!-- New Arrivals -->
@@ -168,7 +175,7 @@ const handleLogout = () => {
                      <p class="text-xs font-mono text-gray-400 uppercase tracking-widest mt-1">Latest inventory additions</p>
                 </div>
                 <div class="h-px flex-1 bg-gray-200 mx-6 mb-2"></div>
-                <button @click="() => { const fullCatalogSection = document.querySelector('.full-catalog-section'); if (fullCatalogSection) fullCatalogSection.scrollIntoView({ behavior: 'smooth' }); }" class="text-xs font-bold uppercase tracking-widest text-amber-600 hover:text-amber-700 flex items-center gap-1 group">
+                <button @click="() => { const el = document.getElementById('full-catalog'); if (el) el.scrollIntoView({ behavior: 'smooth' }); }" class="text-xs font-bold uppercase tracking-widest text-amber-500 hover:text-amber-600 flex items-center gap-1 group transition-colors">
                     View All <Icon icon="mdi:arrow-right" class="group-hover:translate-x-1 transition-transform" />
                 </button>
             </div>
@@ -192,8 +199,8 @@ const handleLogout = () => {
             </div>
         </section>
 
-        <!-- Shop by Category -->
-        <section class="categories-section bg-white/50 backdrop-blur-sm border border-white/60 p-8 rounded-3xl shadow-xl shadow-gray-200/50">
+        <!-- Shop by Category (Full Catalog Anchor) -->
+        <section id="full-catalog" class="categories-section bg-white/50 backdrop-blur-sm border border-white/60 p-8 rounded-3xl shadow-xl shadow-gray-200/50 scroll-mt-24">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
                 <div class="flex items-center gap-4">
                      <div class="h-12 w-12 rounded-xl bg-amber-400 flex items-center justify-center text-white text-xl shadow-sm">
