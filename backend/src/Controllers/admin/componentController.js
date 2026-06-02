@@ -1,242 +1,196 @@
-import prismaClient from '../../Config/prisma.js';
-import { removeImageFromCloudinary } from '../../Midllewars/cloudinary.js';
+import mongoose from 'mongoose';
+import { Component } from '../../Config/models.js';
+import { removeImageFromCloudinary } from '../../Middlewares/cloudinary.js';
 import { generateEmbedding } from '../../Services/AIService.js';
+import { toJSON } from '../../Config/helpers.js';
 
-// 1. CRÉER UN COMPOSANT (POST)
-// ==========================================
+// ─── Helper : populate category ───────────────────────────────────────────────
+const withCategory = (query) => query.populate('categoryId', 'name description');
+
+// ─── 1. CRÉER UN COMPOSANT ────────────────────────────────────────────────────
 export const createComponent = async (req, res) => {
-    try {
-        // Extraction des données
-        // Attention : avec form-data, tout arrive en string !
-        const { name, brand, price, stock, categoryId, specifications } = req.body;
+  try {
+    const { name, brand, price, stock, categoryId, specifications } = req.body;
 
-        if (!req.file) {
-            return res.status(400).json({ error: "L'image du composant est obligatoire." });
-        }
-        // Validation basique
-        if (!categoryId) return res.status(400).json({ error: "La catégorie est obligatoire" });
-
-        // Parsing des données (String -> Int/Json)
-        let specsParsed = {};
-        try {
-            // specifications arrive comme une string '{"ram": "16gb"}'
-            if (specifications) specsParsed = JSON.parse(specifications);
-        } catch (e) {
-            return res.status(400).json({ error: "Format JSON invalide pour specifications" });
-        }
-
-        const componentData = {
-            name,
-            brand,
-            price: parseFloat(price), // Conversion Decimal
-            stock: parseInt(stock),   // Conversion Int
-            categoryId: parseInt(categoryId), // Conversion Int
-            specifications: specsParsed,
-            ImageUrl: req.file ? req.file.path : null
-        };
-
-        const newComponent = await prismaClient.component.create({
-            data: componentData,
-            include: { category: true } // Need category name for embedding
-        });
-
-        // Trigger Auto-Vectorization
-        try {
-            const embeddingText = `Category: ${newComponent.category.name}, Product: ${newComponent.name}, Brand: ${newComponent.brand}, Specs: ${JSON.stringify(newComponent.specifications)}`;
-            const vector = await generateEmbedding(embeddingText);
-            const vectorString = `[${vector.join(',')}]`;
-
-            await prismaClient.$executeRaw`
-                UPDATE components SET embedding = ${vectorString}::vector WHERE id = ${newComponent.id}
-            `;
-            console.log(`✅ Auto-vectorized: ${newComponent.name}`);
-        } catch (vError) {
-            console.error("Vectorization failed but component created:", vError.message);
-        }
-
-        res.status(201).json({ message: "Composant créé", component: newComponent });
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Erreur lors de la création", details: error.message });
+    if (!req.file) {
+      return res.status(400).json({ error: "L'image du composant est obligatoire." });
     }
+    if (!categoryId) {
+      return res.status(400).json({ error: 'La catégorie est obligatoire' });
+    }
+
+    let specsParsed = {};
+    try {
+      if (specifications) specsParsed = JSON.parse(specifications);
+    } catch {
+      return res.status(400).json({ error: 'Format JSON invalide pour specifications' });
+    }
+
+    const newComponent = await Component.create({
+      name,
+      brand,
+      price: mongoose.Types.Decimal128.fromString(String(parseFloat(price))),
+      stock: parseInt(stock) || 0,
+      categoryId,
+      specifications: specsParsed,
+      ImageUrl: req.file ? req.file.path : null,
+    });
+
+    const populated = await withCategory(Component.findById(newComponent._id));
+
+    // Auto-vectorisation
+    try {
+      const embeddingText = `Category: ${populated.categoryId.name}, Product: ${populated.name}, Brand: ${populated.brand}, Specs: ${JSON.stringify(populated.specifications)}`;
+      const vector = await generateEmbedding(embeddingText);
+      await Component.findByIdAndUpdate(newComponent._id, { embedding: vector });
+      console.log(`✅ Auto-vectorized: ${populated.name}`);
+    } catch (vError) {
+      console.error('Vectorization failed but component created:', vError.message);
+    }
+
+    return res.status(201).json({ message: 'Composant créé', component: toJSON(populated) });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur lors de la création', details: error.message });
+  }
 };
 
-// ==========================================
-// 2. AFFICHER TOUS LES COMPOSANTS (GET)
-// ==========================================
+// ─── 2. TOUS LES COMPOSANTS ───────────────────────────────────────────────────
 export const getAllComponents = async (req, res) => {
-    try {
-        const components = await prismaClient.component.findMany({
-            include: { category: true } // On récupère aussi les infos de la catégorie liée
-        });
-        res.status(200).json(components);
-    } catch (error) {
-        res.status(500).json({ error: "Erreur récupération" });
-    }
+  try {
+    const components = await withCategory(Component.find()).lean();
+    return res.status(200).json(
+      components.map((c) => ({ ...c, price: parseFloat(c.price?.toString() || '0') }))
+    );
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur récupération' });
+  }
 };
 
-// ==========================================
-// 3. AFFICHER UN SEUL COMPOSANT (GET BY ID)
-// ==========================================
+// ─── 3. UN COMPOSANT PAR ID ───────────────────────────────────────────────────
 export const getComponentById = async (req, res) => {
+  try {
     const { id } = req.params;
-    try {
-        const component = await prismaClient.component.findUnique({
-            where: { id: id }, // id est un String (UUID) maintenant
-            include: { category: true }
-        });
+    const component = await withCategory(Component.findById(id));
 
-        if (!component) return res.status(404).json({ message: "Composant introuvable" });
-
-        res.status(200).json(component);
-    } catch (error) {
-        res.status(500).json({ error: "Erreur récupération" });
+    if (!component) {
+      return res.status(404).json({ message: 'Composant introuvable' });
     }
+
+    return res.status(200).json(toJSON(component));
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur récupération' });
+  }
 };
 
-
-// ================ component par catégorie 
+// ─── 4. COMPOSANTS PAR CATÉGORIE ──────────────────────────────────────────────
 export const getComponentsByCategory = async (req, res) => {
+  try {
     const { categoryId } = req.params;
 
-    try {
-        const components = await prismaClient.component.findMany({
-            where: {
-                categoryId: parseInt(categoryId)
-            },
-            include: { category: true }
-        });
+    const components = await withCategory(Component.find({ categoryId }));
 
-
-        if (components.length === 0) {
-            return res.status(404).json({ message: "Aucun composant trouvé pour cette catégorie" });
-        }
-
-        res.status(200).json(components);
-    } catch (error) {
-        console.error(error); // Important pour voir l'erreur dans le terminal
-        res.status(500).json({ error: "Erreur lors de la récupération par catégorie" });
+    if (!components.length) {
+      return res.status(404).json({ message: 'Aucun composant trouvé pour cette catégorie' });
     }
+
+    return res.status(200).json(components.map((c) => toJSON(c)));
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur lors de la récupération par catégorie' });
+  }
 };
 
-//========================les 10 derniers components 
+// ─── 5. COMPOSANTS RÉCENTS (10 derniers actifs) ────────────────────────────────
 export const getRecentComponents = async (req, res) => {
-    try {
-        const recentComponents = await prismaClient.component.findMany({
-            // 1. Trier par date de création (descendant = du plus récent au plus vieux)
-            orderBy: {
-                createdAt: 'desc'
-            },
-            // 2. Limiter à 10 résultats
-            take: 10,
+  try {
+    const recentComponents = await withCategory(
+      Component.find({ isActive: true }).sort({ createdAt: -1 }).limit(10)
+    );
 
-            // 3. (Optionnel) Filtrer pour ne prendre que les produits actifs
-            where: {
-                isActive: true
-            },
-
-            // 4. Inclure la catégorie pour l'affichage
-            include: {
-                category: true
-            }
-        });
-
-        res.status(200).json(recentComponents);
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Erreur lors de la récupération des nouveautés" });
-    }
+    return res.status(200).json(recentComponents.map((c) => toJSON(c)));
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur lors de la récupération des nouveautés' });
+  }
 };
 
-// ==========================================
-// 4. MODIFIER UN COMPOSANT (PUT)
-// ==========================================
+// ─── 6. MODIFIER UN COMPOSANT ─────────────────────────────────────────────────
 export const updateComponent = async (req, res) => {
-    const { id } = req.params; // String UUID
+  try {
+    const { id } = req.params;
     const { name, brand, price, stock, categoryId, specifications, isActive } = req.body;
 
-    try {
-        const existingComponent = await prismaClient.component.findUnique({ where: { id } });
-        if (!existingComponent) return res.status(404).json({ message: "Composant introuvable" });
-
-        // Préparation des données à modifier
-        let updateData = {};
-        if (name) updateData.name = name;
-        if (brand) updateData.brand = brand;
-        if (price) updateData.price = parseFloat(price);
-        if (stock) updateData.stock = parseInt(stock);
-        if (categoryId) updateData.categoryId = parseInt(categoryId);
-        if (isActive !== undefined) updateData.isActive = (isActive === 'true'); // form-data envoie des strings
-
-        // Parsing JSON pour specifications
-        if (specifications) {
-            try {
-                updateData.specifications = JSON.parse(specifications);
-            } catch (e) {
-                return res.status(400).json({ error: "Invalid JSON in specifications" });
-            }
-        }
-
-        // Gestion Image
-        if (req.file) {
-            await removeImageFromCloudinary(existingComponent.ImageUrl);
-            updateData.ImageUrl = req.file.path;
-        }
-
-        const updatedComponent = await prismaClient.component.update({
-            where: { id },
-            data: updateData,
-            include: { category: true }
-        });
-
-        // Re-trigger Vectorization if relevant fields changed
-        if (name || brand || specifications || categoryId) {
-            try {
-                const embeddingText = `Category: ${updatedComponent.category.name}, Product: ${updatedComponent.name}, Brand: ${updatedComponent.brand}, Specs: ${JSON.stringify(updatedComponent.specifications)}`;
-                const vector = await generateEmbedding(embeddingText);
-                const vectorString = `[${vector.join(',')}]`;
-
-                await prismaClient.$executeRaw`
-                    UPDATE components SET embedding = ${vectorString}::vector WHERE id = ${updatedComponent.id}
-                `;
-                console.log(`✅ Re-vectorized: ${updatedComponent.name}`);
-            } catch (vError) {
-                console.error("Re-vectorization failed:", vError.message);
-            }
-        }
-
-        res.status(200).json({ message: "Mise à jour réussie", component: updatedComponent });
-
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({ error: "Erreur mise à jour" });
+    const existing = await Component.findById(id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Composant introuvable' });
     }
+
+    const updateData = {};
+    if (name !== undefined) updateData.name = name;
+    if (brand !== undefined) updateData.brand = brand;
+    if (price !== undefined) updateData.price = mongoose.Types.Decimal128.fromString(String(parseFloat(price)));
+    if (stock !== undefined) updateData.stock = parseInt(stock);
+    if (categoryId !== undefined) updateData.categoryId = categoryId;
+    if (isActive !== undefined) updateData.isActive = isActive === 'true' || isActive === true;
+
+    if (specifications) {
+      try {
+        updateData.specifications =
+          typeof specifications === 'string' ? JSON.parse(specifications) : specifications;
+      } catch {
+        return res.status(400).json({ error: 'Format JSON invalide pour specifications' });
+      }
+    }
+
+    // Gestion de l'image
+    if (req.file) {
+      await removeImageFromCloudinary(existing.ImageUrl);
+      updateData.ImageUrl = req.file.path;
+    }
+
+    const updatedComponent = await withCategory(
+      Component.findByIdAndUpdate(id, updateData, { new: true, runValidators: true })
+    );
+
+    // Re-vectorisation si champs sémantiques changés
+    if (name || brand || specifications || categoryId) {
+      try {
+        const embeddingText = `Category: ${updatedComponent.categoryId.name}, Product: ${updatedComponent.name}, Brand: ${updatedComponent.brand}, Specs: ${JSON.stringify(updatedComponent.specifications)}`;
+        const vector = await generateEmbedding(embeddingText);
+        await Component.findByIdAndUpdate(id, { embedding: vector });
+        console.log(`✅ Re-vectorized: ${updatedComponent.name}`);
+      } catch (vError) {
+        console.error('Re-vectorization failed:', vError.message);
+      }
+    }
+
+    return res.status(200).json({ message: 'Mise à jour réussie', component: toJSON(updatedComponent) });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur mise à jour' });
+  }
 };
 
-// ==========================================
-// 5. SUPPRIMER UN COMPOSANT (DELETE)
-// ==========================================
+// ─── 7. SUPPRIMER UN COMPOSANT ────────────────────────────────────────────────
 export const deleteComponent = async (req, res) => {
+  try {
     const { id } = req.params;
 
-    try {
-        const existingComponent = await prismaClient.component.findUnique({ where: { id } });
-        if (!existingComponent) return res.status(404).json({ message: "Composant introuvable" });
-
-        // 1. Supprimer l'image du Cloud
-        await removeImageFromCloudinary(existingComponent.ImageUrl);
-
-        // 2. Supprimer de la DB
-        await prismaClient.component.delete({ where: { id } });
-
-        res.status(200).json({ message: "Composant supprimé" });
-
-    } catch (error) {
-        // Gestion erreur clé étrangère (si le composant est déjà dans une commande)
-        if (error.code === 'P2003') {
-            return res.status(400).json({ error: "Impossible de supprimer ce composant car il est lié à une commande." });
-        }
-        res.status(500).json({ error: "Erreur suppression" });
+    const existing = await Component.findById(id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Composant introuvable' });
     }
+
+    // Supprimer l'image Cloudinary
+    await removeImageFromCloudinary(existing.ImageUrl);
+
+    await Component.findByIdAndDelete(id);
+    return res.status(200).json({ message: 'Composant supprimé' });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ error: 'Erreur suppression' });
+  }
 };

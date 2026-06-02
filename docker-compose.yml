@@ -1,25 +1,24 @@
 services:
+
+  # ── Backend Node.js ────────────────────────────────────────────────────────
   backend:
     build:
       context: ./backend
-      args:
-        DATABASE_URL: ${DATABASE_URL}
     container_name: build_master_backend
     env_file: .env
     ports:
       - "${BACKEND_PORT}:3000"
     depends_on:
-      db:
+      mongo:
         condition: service_healthy
-    restart: "no" # Évite le loop infini en cas d'erreur API
+    restart: "no"
     command: >
       sh -c "
-      npx prisma generate &&
-      npx prisma db push &&
-      (node src/scripts/vectorize.js || true) && 
+      (node src/scripts/vectorize.js || true) &&
       npm run dev
       "
 
+  # ── Frontend ───────────────────────────────────────────────────────────────
   frontend:
     build: ./frontend
     container_name: build_master_frontend
@@ -29,36 +28,42 @@ services:
     depends_on:
       - backend
 
-  db:
-    # IMAGE CRUCIALE pour pgvector
-    image: pgvector/pgvector:pg16 
-    container_name: build_master_db
+  # ── MongoDB ────────────────────────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: build_master_mongo
     restart: always
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_INITDB_DATABASE: ${MONGO_DB}
     ports:
-      - "5432:5432"
+      - "27017:27017"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - mongodata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 5
       start_period: 30s
-  pgadmin:
-    image: dpage/pgadmin4
-    container_name: build_master_pgadmin
-    restart: no
+
+  # ── Mongo Express (remplace pgAdmin) ──────────────────────────────────────
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: build_master_mongo_express
+    restart: "no"
     environment:
-      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
-      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_USER}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_PASSWORD}
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/
+      ME_CONFIG_BASICAUTH_USERNAME: ${ME_USERNAME}
+      ME_CONFIG_BASICAUTH_PASSWORD: ${ME_PASSWORD}
     ports:
-      - "8080:80"
+      - "8080:8081"
     depends_on:
-      - db
+      mongo:
+        condition: service_healthy
 
 volumes:
-  pgdata:
+  mongodata:

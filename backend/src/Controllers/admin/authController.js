@@ -1,52 +1,78 @@
-import prismaClient from '../../Config/prisma.js';
-import bcrypt from 'bcrypt'
-import jwt from 'jsonwebtoken'
-import env from 'dotenv'
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import dotenv from 'dotenv';
+import { User } from '../../Config/models.js';
+import { toJSON } from '../../Config/helpers.js';
 
+dotenv.config();
 
-env.config();
+export const signup = async (req, res) => {
+  try {
+    const { email, firstName, lastName, password } = req.body;
 
-export const signup =async (req,res)=>{
-    const {email,firstName,lastName,password}=req.body;
     const validRoles = ['Admin', 'Customer'];
     let userRole = req.body.role || 'Customer';
     userRole = userRole.charAt(0).toUpperCase() + userRole.slice(1).toLowerCase();
-    if (!validRoles.includes(userRole)) return res.status(400).json({msg: `Invalid role. Allowed roles: ${validRoles.join(', ')}`});
-        
 
-    let user=await prismaClient.user.findFirst({where:{email}});
-    if(user) return res.status(400).json({msg : "this email is already used"})
-    user = await prismaClient.user.create({
-        data:{
-            email,
-            firstName,
-            lastName,
-            password: await bcrypt.hash(password,10),
-            role :userRole
-        }
-    })
-    res.json(user);
+    if (!validRoles.includes(userRole)) {
+      return res.status(400).json({ msg: `Rôle invalide. Rôles autorisés : ${validRoles.join(', ')}` });
+    }
 
-}
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ msg: 'Cet email est déjà utilisé' });
+    }
 
-export const login = async (req,res)=>{
-    const {email,password}=req.body;
-    let user=await prismaClient.user.findFirst({where:{email}})
-    if(!user) return res.status(404).json({msg : "there is no user with this email"})
-    const match=await bcrypt.compare(password,user.password);
-    if(!match) return res.status(403).json({msg:"the password is incorrect"})
+    const hashedPassword = await bcrypt.hash(password, 10);
+
+    const user = await User.create({
+      email,
+      firstName,
+      lastName,
+      password: hashedPassword,
+      role: userRole,
+    });
+
+    const userObj = toJSON(user);
+    delete userObj.password;
+
+    return res.status(201).json(userObj);
+  } catch (error) {
+    console.error('SIGNUP ERROR:', error);
+    return res.status(500).json({ msg: 'Erreur serveur lors de l\'inscription' });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(404).json({ msg: 'Aucun utilisateur avec cet email' });
+    }
+
+    const match = await bcrypt.compare(password, user.password);
+    if (!match) {
+      return res.status(403).json({ msg: 'Mot de passe incorrect' });
+    }
+
     const token = jwt.sign(
-        {
-            userInfo:{
-                id : user.id,
-                firstName: user.firstName,
-                userEmail : user.email,
-                userRole : user.role
-            }
+      {
+        userInfo: {
+          id: user._id.toString(),
+          firstName: user.firstName,
+          userEmail: user.email,
+          userRole: user.role,
         },
-        process.env.ACCES_TOKEN_SECRET,
-        {expiresIn : '1h'}
-    )
-    res.status(200).json({token});
-}
+      },
+      process.env.ACCES_TOKEN_SECRET,
+      { expiresIn: '1h' }
+    );
 
+    return res.status(200).json({ token });
+  } catch (error) {
+    console.error('LOGIN ERROR:', error);
+    return res.status(500).json({ msg: 'Erreur serveur lors de la connexion' });
+  }
+};

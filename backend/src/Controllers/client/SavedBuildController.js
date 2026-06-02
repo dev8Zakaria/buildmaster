@@ -1,146 +1,103 @@
-import prisma from "../../Config/prisma.js";
-import { Prisma } from "@prisma/client";
+import mongoose from 'mongoose';
+import { SavedBuild, Component } from '../../Config/models.js';
+import { toJSON } from '../../Config/helpers.js';
 
+// ─── GET /api/pcBuild/ ────────────────────────────────────────────────────────
 export const getAllSavedBuilds = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const userId = req.user._id;
 
-    const builds = await prisma.savedBuild.findMany({
-      where: {
-        userId: userId
-      },
-      select: {
-        id: true,
-        name: true,
-        total_price: true,
-        createdAt: true
-      },
-      orderBy: {
-        createdAt: 'desc'
-      }
-    });
+    const builds = await SavedBuild.find({ userId })
+      .sort({ createdAt: -1 })
+      .select('name total_price createdAt');
 
-    return res.status(200).json(builds);
+    return res.status(200).json(builds.map((b) => toJSON(b)));
   } catch (error) {
-    return res.status(500).json({ message: "Erreur lors de la récupération de la liste." });
+    console.error(error);
+    return res.status(500).json({ message: 'Erreur lors de la récupération de la liste.' });
   }
 };
 
+// ─── GET /api/pcBuild/:id ─────────────────────────────────────────────────────
 export const getSavedBuildById = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id; // Récupéré via votre middleware d'auth
+    const userId = req.user._id;
 
-    const build = await prisma.savedBuild.findFirst({
-      where: {
-        id: parseInt(id),
-        userId: userId // Sécurité : vérifie que le build appartient bien à l'utilisateur
-      },
-      include: {
-        components: true // Récupère tous les détails des composants associés
-      }
-    });
-
-    if (!build) {
-      return res.status(404).json({ message: "Build non trouvé ou accès refusé." });
-    }
-
-    return res.status(200).json(build);
-  } catch (error) {
-    return res.status(500).json({ message: "Erreur lors de la récupération du build." });
-  }
-};
-
-export const updateSavedBuild = async (req, res) => {
-  try {
-    const { id } = req.params; // L'ID du build à modifier
-    const { name, componentIds } = req.body; // Les nouvelles données
-    const userId = req.user.id;
-
-    // 1. Vérifier si le build existe et appartient à l'utilisateur
-    const existingBuild = await prisma.savedBuild.findFirst({
-      where: {
-        id: parseInt(id),
-        userId: userId
-      }
-    });
-
-    if (!existingBuild) {
-      return res.status(404).json({ message: "Build non trouvé ou accès refusé." });
-    }
-
-    // 2. Récupérer les nouveaux composants pour recalculer le prix total
-    const components = await prisma.component.findMany({
-      where: { id: { in: componentIds } }
-    });
-
-    const newTotalPrice = components.reduce(
-      (acc, comp) => acc.add(comp.price),
-      new Prisma.Decimal(0)
+    const build = await SavedBuild.findOne({ _id: id, userId }).populate(
+      'components',
+      'name brand price ImageUrl specifications categoryId'
     );
 
-    // 3. Mettre à jour le build et ses relations
-    const updatedBuild = await prisma.savedBuild.update({
-      where: { id: parseInt(id) },
-      data: {
-        name: name,
-        total_price: newTotalPrice,
-        components: {
-          // 'set' vide la liste actuelle et la remplace par la nouvelle liste d'IDs
-          set: componentIds.map(id => ({ id }))
-        }
-      },
-      include: {
-        components: true // Pour renvoyer le build mis à jour avec les nouveaux composants
-      }
-    });
-
-    res.status(200).json({
-      message: "Build mis à jour avec succès",
-      data: updatedBuild
-    });
-
-  } catch (error) {
-    if (error.code === 'P2002') {
-      return res.status(400).json({ message: "Un autre de vos builds porte déjà ce nom." });
+    if (!build) {
+      return res.status(404).json({ message: 'Build non trouvé ou accès refusé.' });
     }
+
+    return res.status(200).json(toJSON(build));
+  } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Erreur lors de la modification du build." });
+    return res.status(500).json({ message: 'Erreur lors de la récupération du build.' });
   }
 };
 
+// ─── PUT /api/pcBuild/:id ─────────────────────────────────────────────────────
+export const updateSavedBuild = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, componentIds } = req.body;
+    const userId = req.user._id;
+
+    const existingBuild = await SavedBuild.findOne({ _id: id, userId });
+    if (!existingBuild) {
+      return res.status(404).json({ message: 'Build non trouvé ou accès refusé.' });
+    }
+
+    // Recalcul du prix total à partir des nouveaux composants
+    const components = await Component.find({ _id: { $in: componentIds } });
+    const newTotalPrice = components.reduce(
+      (sum, comp) => sum + parseFloat(comp.price?.toString() || '0'),
+      0
+    );
+
+    const updatedBuild = await SavedBuild.findByIdAndUpdate(
+      id,
+      {
+        name,
+        total_price: mongoose.Types.Decimal128.fromString(String(newTotalPrice)),
+        components: componentIds,
+      },
+      { new: true, runValidators: true }
+    ).populate('components', 'name brand price ImageUrl specifications');
+
+    return res.status(200).json({
+      message: 'Build mis à jour avec succès',
+      data: toJSON(updatedBuild),
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ message: 'Un autre de vos builds porte déjà ce nom.' });
+    }
+    console.error(error);
+    return res.status(500).json({ message: 'Erreur lors de la modification du build.' });
+  }
+};
+
+// ─── DELETE /api/pcBuild/:id ──────────────────────────────────────────────────
 export const deleteSavedBuild = async (req, res) => {
   try {
     const { id } = req.params;
-    const userId = req.user.id; // ID de l'utilisateur extrait du token
+    const userId = req.user._id;
 
-    // 1. On vérifie d'abord si le build existe ET appartient à l'utilisateur
-    const build = await prisma.savedBuild.findFirst({
-      where: {
-        id: parseInt(id),
-        userId: userId
-      }
-    });
-
+    const build = await SavedBuild.findOneAndDelete({ _id: id, userId });
     if (!build) {
-      return res.status(404).json({
-        message: "Build non trouvé ou vous n'avez pas l'autorisation de le supprimer."
-      });
+      return res
+        .status(404)
+        .json({ message: "Build non trouvé ou vous n'avez pas l'autorisation de le supprimer." });
     }
 
-    // 2. Suppression du build
-    // Note : Prisma gérera automatiquement la suppression des liaisons 
-    // dans la table de jointure avec les composants.
-    await prisma.savedBuild.delete({
-      where: {
-        id: parseInt(id)
-      }
-    });
-
-    res.status(200).json({ message: "Le build a été supprimé avec succès." });
-
+    return res.status(200).json({ message: 'Le build a été supprimé avec succès.' });
   } catch (error) {
-    console.error("Erreur suppression:", error);
-    res.status(500).json({ message: "Une erreur est survenue lors de la suppression." });
+    console.error('Erreur suppression:', error);
+    return res.status(500).json({ message: 'Une erreur est survenue lors de la suppression.' });
   }
 };

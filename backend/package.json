@@ -1,24 +1,20 @@
 {
-  "name": "build-master-backend",
-  "version": "1.0.0",
+  "name": "build-master-backend-mongo",
+  "version": "2.0.0",
   "type": "module",
-  "main": "src/index.js",
+  "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "build": "npx prisma generate"
-  },
-  "prisma": {
-    "seed": "node prisma/seed.js"
+    "seed": "node src/scripts/seed.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "BuildMaster Backend - MongoDB version",
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
     "@huggingface/inference": "^4.13.11",
-    "@prisma/client": "^6.19.0",
     "bcrypt": "^5.1.1",
     "cloudinary": "^1.41.3",
     "cors": "^2.8.5",
@@ -26,9 +22,8 @@
     "express": "^5.2.1",
     "groq-sdk": "^0.37.0",
     "jsonwebtoken": "^9.0.3",
+    "mongoose": "^8.9.0",
     "multer": "^2.0.2",
-    "multer-storage-cloudinary": "^4.0.0",
-    "pg": "^8.16.3",
-    "prisma": "^6.19.0"
+    "multer-storage-cloudinary": "^4.0.0"
   }
 }
